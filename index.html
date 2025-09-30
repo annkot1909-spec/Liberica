@@ -1,0 +1,872 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Барабан бонусов</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/3.5.17/d3.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700&family=Dongle:wght@300;400;700&display=swap');
+
+        :root {
+            --coffee-dark: #2D1B0E;
+            --coffee-medium: #4A2C2A;
+            --coffee-light: #8B4513;
+            --white: #ffffff;
+            --white-dark: #B8860B;
+            --cream: #F5F5DC;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Montserrat', sans-serif;
+            background: linear-gradient(135deg, #3e6832 0%, #577549 35%, #3e6832 100%);
+            min-height: 100vh;
+            position: relative;
+            overflow-x: hidden;
+        }
+
+        .particles {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            overflow: hidden;
+            z-index: 0;
+        }
+
+        .particle {
+            position: absolute;
+            width: 6px;
+            height: 6px;
+            background: var(--white);
+            border-radius: 50%;
+            opacity: 0;
+            animation: float 8s infinite linear;
+        }
+
+        @keyframes float {
+            0% {
+                transform: translateY(100vh) rotate(0deg);
+                opacity: 0;
+            }
+            5% {
+                opacity: 0.3;
+            }
+            95% {
+                opacity: 0.3;
+            }
+            100% {
+                transform: translateY(-100px) rotate(360deg);
+                opacity: 0;
+            }
+        }
+
+        .coffee-logo {
+            width: 100px;
+            height: 100px;
+            background: linear-gradient(135deg, #8B4513, #D4AF37, #8B4513);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2.5rem;
+            color: white;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.8);
+            position: relative;
+            margin: 0 auto;
+            border: 3px solid var(--white);
+            box-shadow:
+                    0 0 20px rgba(255, 215, 0, 0.3),
+                    0 0 40px rgba(255, 215, 0, 0.2);
+        }
+
+        .coffee-logo::before {
+            content: '';
+            position: absolute;
+            top: -5px;
+            left: -5px;
+            right: -5px;
+            bottom: -5px;
+            border-radius: 50%;
+            background: linear-gradient(45deg, var(--white), transparent, var(--white));
+            z-index: -1;
+            animation: rotate 3s linear infinite;
+        }
+
+        @keyframes rotate {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+
+        .brand-title {
+            font-family: 'Dongle', sans-serif;
+            background: linear-gradient(135deg, var(--white) 0%, #FFF 50%, var(--white) 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            filter: drop-shadow(2px 2px 4px rgba(0, 0, 0, 0.5));
+        }
+
+        #wheelChart {
+            width: 320px;
+            height: 320px;
+            margin: 0 auto;
+            position: relative;
+            filter: drop-shadow(0 10px 30px rgba(0, 0, 0, 0.5));
+        }
+
+        #wheelChart text {
+            font-family: 'Montserrat', sans-serif;
+            font-size: 12px;
+            font-weight: 600;
+            pointer-events: none;
+            fill: white;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.8);
+        }
+
+        .spin-button {
+            background: linear-gradient(135deg, var(--white), var(--white-dark));
+            border: 3px solid rgba(255, 255, 255, 0.3);
+            border-radius: 16px;
+            width: 160px;
+            height: 60px;
+            color: var(--coffee-dark);
+            font-size: 18px;
+            font-weight: 600;
+            font-family: 'Montserrat', sans-serif;
+            line-height: 100%;
+            cursor: pointer;
+            margin: 60px auto 20px auto;
+            display: block;
+            position: relative;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            overflow: hidden;
+        }
+
+        .spin-button::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.4), transparent);
+            transition: left 0.6s;
+        }
+
+        .spin-button:hover:not(:disabled) {
+            transform: translateY(-3px) scale(1.05);
+            box-shadow:
+                    0 10px 25px rgba(255, 215, 0, 0.4),
+                    0 0 20px rgba(255, 215, 0, 0.3);
+        }
+
+        .spin-button:hover:not(:disabled)::before {
+            left: 100%;
+        }
+
+        .spin-button:active:not(:disabled) {
+            transform: translateY(-1px) scale(1.02);
+        }
+
+        .spin-button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            background: linear-gradient(135deg, #6B7280, #4B5563);
+            color: #9CA3AF;
+        }
+
+        .bonus-card {
+            background: rgba(24, 43, 16, 0.3);
+            backdrop-filter: blur(20px);
+            border: 2px solid rgb(129, 177, 114);
+            border-radius: 20px;
+            transition: all 0.3s ease;
+        }
+
+        .bonus-card:hover {
+            transform: translateY(-5px);
+            border-color: rgb(129, 177, 114);
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3);
+        }
+
+        .wheel-container {
+            background: rgba(24, 43, 16, 0.3);
+            backdrop-filter: blur(20px);
+            border: 2px solid rgb(129, 177, 114);
+            border-radius: 20px;
+        }
+
+        .result-card {
+            background: linear-gradient(135deg, var(--white), var(--white-dark)); /*linear-gradient(135deg, rgb(225, 134, 77), rgb(154, 95, 38));*/
+            border-radius: 20px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .result-card::before {
+            content: '';
+            position: absolute;
+            top: -50%;
+            left: -50%;
+            width: 200%;
+            height: 200%;
+            background: linear-gradient(45deg, transparent 30%, rgba(255, 255, 255, 0.1) 50%, transparent 70%);
+            animation: shimmer 3s infinite;
+        }
+
+        @keyframes shimmer {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .shake-gift {
+            display: inline-block;
+            animation: shakeGift 1.5s ease-in-out infinite;
+        }
+
+        @keyframes shakeGift {
+            0%, 100% {
+                transform: rotate(0deg);
+            }
+            10%, 30%, 50%, 70%, 90% {
+                transform: rotate(-10deg);
+            }
+            20%, 40%, 60%, 80% {
+                transform: rotate(10deg);
+            }
+        }
+
+        .gradient-text {
+            background: linear-gradient(135deg, var(--white), #FFF, var(--white));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .timer-text {
+            background: rgba(0, 0, 0, 0.4);
+            backdrop-filter: blur(10px);
+            border: 2px solid rgb(129, 177, 114);
+            border-radius: 12px;
+            color: var(--white);
+            font-weight: 500;
+        }
+
+        .floating-icon {
+            position: fixed;
+            font-size: 1.5rem;
+            opacity: 0.1;
+            animation: floatIcon 6s ease-in-out infinite;
+        }
+
+        @keyframes floatIcon {
+            0%, 100% { transform: translateY(0) rotate(0deg); }
+            50% { transform: translateY(-20px) rotate(10deg); }
+        }
+
+        .fade-in {
+            animation: fadeIn 0.8s ease-out;
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(30px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .pulse-gold {
+            animation: pulseGold 2s ease-in-out infinite;
+        }
+
+        @keyframes pulseGold {
+            0%, 100% {
+                box-shadow: 0 0 20px rgba(255, 255, 255, 0.3);
+            }
+            50% {
+                box-shadow: 0 0 40px rgba(255, 255, 255, 0.6);
+            }
+        }
+
+        .debug-info {
+            position: fixed;
+            bottom: 10px;
+            right: 10px;
+            background: rgba(0, 0, 0, 0.9);
+            color: var(--white);
+            padding: 8px 12px;
+            border-radius: 8px;
+            font-size: 10px;
+            font-family: 'Montserrat', monospace;
+            opacity: 0;
+            transition: all 0.3s ease;
+            white-space: pre-line;
+            border: 1px solid rgba(255, 215, 0, 0.3);
+            backdrop-filter: blur(10px);
+            max-width: 300px;
+        }
+
+        .debug-info.show {
+            opacity: 1;
+        }
+
+        @media (max-width: 640px) {
+            .coffee-logo {
+                width: 80px;
+                height: 80px;
+                font-size: 2rem;
+            }
+
+            #wheelChart {
+                width: 280px;
+                height: 280px;
+            }
+
+            .spin-button {
+                width: 140px;
+                height: 55px;
+                font-size: 16px;
+            }
+        }
+    </style>
+</head>
+<body>
+<div class="particles" id="particles"></div>
+
+<div class="container mx-auto px-4 py-6 max-w-md relative z-10">
+    <div class="text-center mb-8 fade-in">
+        <img src="logo.png" alt="Liberica Logo" style="width: 100px; height: 100px; border-radius: 50%; border: 3px solid var(--white); margin: 0 auto; display: block; object-fit: cover;" class="pulse-gold mb-4">
+        <h1 class="brand-title text-6xl font-bold mt-2">Liberica Coffee</h1>
+        <p class="text-white text-sm opacity-80 font-medium">Премиальный кофе каждый день</p>
+    </div>
+
+    <div id="lastBonusSection" class="bonus-card p-5 mb-6 hidden fade-in">
+        <h2 class="text-lg font-semibold text-white mb-3 flex items-center">
+            <span class="mr-2 text-xl">🏆</span>
+            Ваш последний бонус
+        </h2>
+        <div class="flex justify-between items-center">
+            <div>
+                <p id="lastBonusText" class="text-white font-medium text-lg mb-1"></p>
+                <p id="lastBonusTime" class="text-white text-sm opacity-80"></p>
+            </div>
+            <div class="text-7xl shake-gift">🎁</div>
+        </div>
+    </div>
+
+    <div class="wheel-container p-6 mb-6 fade-in">
+        <h2 class="text-3xl font-bold text-center mb-6 gradient-text" style="font-family: 'Montserrat', serif;">Барабан Удачи</h2>
+
+        <div id="wheelChart"></div>
+
+        <button id="spinButton" class="spin-button text-yellow-950">
+            Получить подарок!
+        </button>
+
+        <div class="text-center">
+            <div id="timerText" class="mt-4 timer-text text-sm font-medium hidden p-3"></div>
+        </div>
+    </div>
+
+    <div id="resultSection" class="result-card text-white p-6 text-center hidden fade-in">
+        <div class="relative z-10">
+            <div class="text-4xl mb-3">🎉</div>
+            <h3 class="text-yellow-950 text-xl font-bold mb-2">Поздравляем!</h3>
+            <p id="resultText" class="text-yellow-950 text-lg font-medium mb-2"></p>
+            <p class="text-yellow-950 text-sm opacity-90">Покажите этот экран бариста</p>
+        </div>
+    </div>
+</div>
+
+<div class="floating-icon" style="top: 10%; left: 10%; animation-delay: 0s;">☕</div>
+<div class="floating-icon" style="top: 20%; right: 15%; animation-delay: 2s;">🫘</div>
+<div class="floating-icon" style="bottom: 30%; left: 20%; animation-delay: 4s;">☕</div>
+<div class="floating-icon" style="bottom: 20%; right: 10%; animation-delay: 1s;">🍰</div>
+
+<div id="debugInfo" class="debug-info"></div>
+
+<script>
+    function createParticles() {
+        const particlesContainer = document.getElementById('particles');
+
+        function addParticle() {
+            const particle = document.createElement('div');
+            particle.className = 'particle';
+            particle.style.left = Math.random() * 100 + '%';
+            particle.style.animationDuration = (Math.random() * 5 + 5) + 's';
+            particle.style.animationDelay = Math.random() * 2 + 's';
+            particlesContainer.appendChild(particle);
+
+            setTimeout(() => {
+                particle.remove();
+            }, 10000);
+        }
+
+        setInterval(addParticle, 1000);
+        for (let i = 0; i < 10; i++) {
+            setTimeout(addParticle, i * 200);
+        }
+    }
+
+    class BonusWheel {
+        constructor() {
+            this.prizes = [];
+
+            this.padding = {top: 20, right: 40, bottom: 0, left: 0};
+            this.w = 320 - this.padding.left - this.padding.right;
+            this.h = 320 - this.padding.top - this.padding.bottom;
+            this.r = Math.min(this.w, this.h) / 2;
+            this.rotation = 0;
+            this.oldrotation = 0;
+            this.picked = 100000;
+            this.spinning = false;
+
+            this.spinButton = document.getElementById('spinButton');
+            this.timerText = document.getElementById('timerText');
+            this.lastBonusSection = document.getElementById('lastBonusSection');
+            this.lastBonusText = document.getElementById('lastBonusText');
+            this.lastBonusTime = document.getElementById('lastBonusTime');
+            this.resultSection = document.getElementById('resultSection');
+            this.resultText = document.getElementById('resultText');
+            this.debugInfo = document.getElementById('debugInfo');
+
+            this.canSpin = true;
+
+            this.init();
+        }
+
+        async init() {
+            if (typeof d3 === 'undefined') {
+                console.error('D3.js не загружена!');
+                this.showDebugMessage('Ошибка: D3.js не загружена');
+                return;
+            }
+
+            await this.loadPrizes();
+            this.createWheel();
+            this.loadLastBonus();
+            this.checkSpinAvailability();
+            this.spinButton.addEventListener('click', () => this.spin());
+            this.initKeyboardShortcuts();
+
+            setInterval(() => this.updateTimer(), 1000);
+        }
+
+        async loadPrizes() {
+            try {
+                const response = await fetch('prizes.txt');
+                const text = await response.text();
+                const lines = text.trim().split('\n');
+
+                this.prizes = lines.map(line => {
+                    const [name, chance, color] = line.split(',');
+                    return {
+                        name: name.trim(),
+                        chance: parseInt(chance.trim()),
+                        color: color.trim()
+                    };
+                });
+
+                console.log('Призы загружены:', this.prizes);
+            } catch (error) {
+                console.error('Ошибка загрузки prizes.txt:', error);
+                this.prizes = [
+                    { name: 'Кофе бесплатно', chance: 15, color: '#8B4513' },
+                    { name: 'Скидка 20%', chance: 10, color: '#D2691E' },
+                    { name: 'Десерт в подарок', chance: 20, color: '#B8860B' },
+                    { name: 'Скидка 10%', chance: 25, color: '#CD853F' },
+                    { name: 'Капучино +1 шт', chance: 20, color: '#A0522D' },
+                    { name: 'Скидка 15%', chance: 10, color: '#FF8C00' }
+                ];
+            }
+        }
+
+        createWheel() {
+            this.data = this.prizes.map((prize, index) => ({
+                label: prize.name,
+                value: 1,
+                color: prize.color,
+                chance: prize.chance
+            }));
+
+            this.svg = d3.select('#wheelChart')
+                .append("svg")
+                .data([this.data])
+                .attr("width", this.w + this.padding.left + this.padding.right)
+                .attr("height", this.h + this.padding.top + this.padding.bottom);
+
+            this.container = this.svg.append("g")
+                .attr("class", "chartholder")
+                .attr("transform", "translate(" + (this.w/2 + this.padding.left) + "," + (this.h/2 + this.padding.top) + ")");
+
+            this.vis = this.container.append("g");
+
+            this.pie = d3.layout.pie().sort(null).value(function(d) { return 1; });
+            this.arc = d3.svg.arc().outerRadius(this.r);
+            this.arcs = this.vis.selectAll("g.slice")
+                .data(this.pie)
+                .enter()
+                .append("g")
+                .attr("class", "slice");
+
+            this.arcs.append("path")
+                .attr("fill", (d, i) => this.data[i].color)
+                .attr("stroke", "#ffffff")
+                .attr("stroke-width", 2)
+                .attr("d", (d) => this.arc(d))
+                .style("filter", "drop-shadow(2px 2px 4px rgba(0,0,0,0.3))");
+
+            this.arcs.each((d, i) => {
+                const textGroup = d3.select(this.arcs[0][i]).append("g");
+                const angle = (d.startAngle + d.endAngle) / 2;
+                const rotation = angle * 180 / Math.PI - 90;
+                const textDistance = this.r - 50;
+
+                textGroup.attr("transform", `rotate(${rotation})translate(${textDistance})`);
+
+                textGroup.append("text")
+                    .attr("text-anchor", "middle")
+                    .attr("y", 0)
+                    .text(this.data[i].label)
+                    .style({
+                        "font-family": "Inter, sans-serif",
+                        "font-size": "11px",
+                        "font-weight": "600",
+                        "fill": "white",
+                        "text-shadow": "2px 2px 4px rgba(0,0,0,0.8)",
+                        "pointer-events": "none"
+                    });
+            });
+
+            this.svg.append("g")
+                .attr("transform", "translate(" + (this.w/2 + this.padding.left + this.r + 10) + "," + ((this.h/2) + this.padding.top) + ")")
+                .append("path")
+                .attr("d", "M-" + (this.r * 0.15) + ",0L0," + (this.r * 0.05) + "L0,-" + (this.r * 0.05) + "Z")
+                .style({
+                    "fill": "#ffffff",
+                    "stroke": "#FFF",
+                    "stroke-width": 3,
+                    "filter": "drop-shadow(2px 2px 8px rgba(255,215,0,0.5))"
+                });
+
+            const defs = this.svg.append("defs");
+            const gradient = defs.append("linearGradient")
+                .attr("id", "centerGradient")
+                .attr("x1", "0%")
+                .attr("y1", "0%")
+                .attr("x2", "100%")
+                .attr("y2", "100%");
+
+            gradient.append("stop")
+                .attr("offset", "0%")
+                .attr("style", "stop-color:#FFD700;stop-opacity:1");
+
+            gradient.append("stop")
+                .attr("offset", "100%")
+                .attr("style", "stop-color:#B8860B;stop-opacity:1");
+
+            this.container.append("circle")
+                .attr("cx", 0)
+                .attr("cy", 0)
+                .attr("r", 35)
+                .style({
+                    "fill": "#FFF8E4",
+                    "stroke": "#ffffff",
+                    "stroke-width": 3,
+                    "filter": "drop-shadow(0 0 15px rgba(255,215,0,0.5))"
+                });
+
+            this.container.append("text")
+                .attr("x", 0)
+                .attr("y", 5)
+                .attr("text-anchor", "middle")
+                .text(" ")
+                .style({
+                    "font-weight": "bold",
+                    "font-size": "18px",
+                    "fill": "#2D1B0E",
+                    "text-shadow": "1px 1px 2px rgba(255,255,255,0.5)"
+                });
+        }
+
+        getRandomPrize() {
+            const weightedPrizes = [];
+            this.prizes.forEach((prize, index) => {
+                for (let i = 0; i < prize.chance; i++) {
+                    weightedPrizes.push(index);
+                }
+            });
+
+            const randomIndex = Math.floor(Math.random() * weightedPrizes.length);
+            const selectedIndex = weightedPrizes[randomIndex];
+
+            return {
+                prize: this.prizes[selectedIndex].name,
+                segment: selectedIndex
+            };
+        }
+
+        spin() {
+            if (!this.canSpin || this.spinning) return;
+
+            this.spinning = true;
+            this.spinButton.disabled = true;
+            this.spinButton.innerHTML = '🌪️ Вращаю';
+            this.resultSection.classList.add('hidden');
+
+            if ('vibrate' in navigator) {
+                navigator.vibrate([100, 50, 100]);
+            }
+
+            const result = this.getRandomPrize();
+            const targetPrize = result.prize;
+            const targetSegment = result.segment;
+
+            console.log(`Target: ${targetPrize} (segment ${targetSegment})`);
+
+            const ps = 360 / this.data.length;
+            const pieslice = Math.round(1440 / this.data.length);
+            const rng = Math.floor((Math.random() * 1440) + 360);
+
+            this.rotation = (Math.round(rng / ps) * ps);
+
+            const targetRotation = targetSegment * ps;
+            this.rotation = this.rotation - (this.rotation % 360) + (360 - targetRotation);
+
+            this.picked = Math.round(this.data.length - (this.rotation % 360) / ps);
+            this.picked = this.picked >= this.data.length ? (this.picked % this.data.length) : this.picked;
+
+            this.rotation += 90 - Math.round(ps / 2);
+
+            console.log(`Rotation: ${this.rotation}°, Picked: ${this.picked}`);
+
+            this.vis.transition()
+                .duration(4000)
+                .ease("cubic-out")
+                .attrTween("transform", () => this.rotTween(this.rotation))
+                .each("end", () => {
+                    const actualPrize = this.data[this.picked].label;
+                    console.log(`Result: ${actualPrize} (expected: ${targetPrize})`);
+
+                    this.showResult(targetPrize);
+                    this.saveResult(targetPrize);
+                    this.oldrotation = this.rotation;
+                    this.spinning = false;
+                    this.canSpin = false;
+                    this.checkSpinAvailability();
+
+                    if ('vibrate' in navigator) {
+                        navigator.vibrate([200, 100, 200, 100, 300]);
+                    }
+                });
+        }
+
+        rotTween(to) {
+            const i = d3.interpolate(this.oldrotation % 360, this.rotation);
+            return (t) => {
+                return "rotate(" + i(t) + ")";
+            };
+        }
+
+        initKeyboardShortcuts() {
+            document.addEventListener('keydown', (e) => {
+                if (e.shiftKey && e.key === 'R') {
+                    e.preventDefault();
+                    this.clearStorage();
+                }
+                if (e.shiftKey && e.key === 'D') {
+                    e.preventDefault();
+                    this.toggleDebugInfo();
+                }
+            });
+        }
+
+        clearStorage() {
+            return;
+
+            localStorage.removeItem('lastBonus');
+            localStorage.removeItem('lastSpinTime');
+            this.lastBonusSection.classList.add('hidden');
+            this.resultSection.classList.add('hidden');
+            this.checkSpinAvailability();
+            this.showDebugMessage('LocalStorage очищен! (Shift+R)');
+        }
+
+        showDebugMessage(message) {
+            return;
+
+            this.debugInfo.textContent = message;
+            this.debugInfo.classList.add('show');
+            setTimeout(() => {
+                this.debugInfo.classList.remove('show');
+            }, 4000);
+        }
+
+        toggleDebugInfo() {
+            const lastSpinTime = localStorage.getItem('lastSpinTime');
+            let debugText = 'Debug Info:\n';
+            debugText += `Can spin: ${this.canSpin}\n`;
+            debugText += `Spinning: ${this.spinning}\n`;
+            debugText += `Rotation: ${this.rotation.toFixed(1)}°\n`;
+            debugText += `Picked: ${this.picked}\n\n`;
+
+            debugText += 'Призы (вес):\n';
+            this.prizes.forEach((prize, index) => {
+                debugText += `${index}: ${prize.name} (${prize.chance}%)\n`;
+            });
+
+            if (lastSpinTime) {
+                const date = new Date(parseInt(lastSpinTime));
+                debugText += `\nПоследний спин:\n${date.toLocaleString('ru-RU')}`;
+            }
+
+            debugText += '\n\nГорячие клавиши:\nShift+R - сброс\nShift+D - debug';
+
+            this.showDebugMessage(debugText);
+        }
+
+        loadLastBonus() {
+            const lastBonus = localStorage.getItem('lastBonus');
+            const lastSpinTime = localStorage.getItem('lastSpinTime');
+
+            if (lastBonus && lastSpinTime) {
+                this.lastBonusSection.classList.remove('hidden');
+                this.lastBonusText.textContent = lastBonus;
+
+                const date = new Date(parseInt(lastSpinTime));
+                const timeString = date.toLocaleTimeString('ru-RU', {hour: '2-digit', minute: '2-digit'});
+                const dateString = date.toLocaleDateString('ru-RU');
+                this.lastBonusTime.textContent = `Получен: ${dateString} в ${timeString}`;
+            }
+        }
+
+        checkSpinAvailability() {
+            const lastSpinTime = localStorage.getItem('lastSpinTime');
+
+            if (lastSpinTime) {
+                const now = new Date().getTime();
+                const lastSpin = parseInt(lastSpinTime);
+                const timeDiff = now - lastSpin;
+                const oneDay = 24 * 60 * 60 * 1000;
+
+                if (timeDiff < oneDay) {
+                    this.canSpin = false;
+                    this.spinButton.disabled = true;
+                    this.updateTimer();
+                    return;
+                }
+            }
+
+            this.canSpin = true;
+            this.spinButton.disabled = false;
+            this.spinButton.innerHTML = 'Получить подарок!';
+            this.timerText.classList.add('hidden');
+        }
+
+        updateTimer() {
+            if (this.canSpin) return;
+
+            const lastSpinTime = localStorage.getItem('lastSpinTime');
+            if (!lastSpinTime) return;
+
+            const now = new Date().getTime();
+            const lastSpin = parseInt(lastSpinTime);
+            const timeDiff = now - lastSpin;
+            const oneDay = 24 * 60 * 60 * 1000;
+            const timeLeft = oneDay - timeDiff;
+
+            if (timeLeft <= 0) {
+                this.checkSpinAvailability();
+                return;
+            }
+
+            const hours = Math.floor(timeLeft / (1000 * 60 * 60));
+            const minutes = Math.floor((timeLeft % (1000 * 60 * 60)) / (1000 * 60));
+            const seconds = Math.floor((timeLeft % (1000 * 60)) / 1000);
+
+            this.timerText.innerHTML = `⏰ Следующее вращение через: <strong>${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}</strong>`;
+            this.timerText.classList.remove('hidden');
+            this.spinButton.innerHTML = '⏳ ОЖИДАНИЕ';
+        }
+
+        showResult(bonus) {
+            this.resultText.textContent = `Вы выиграли: ${bonus}!`;
+            this.resultSection.classList.remove('hidden');
+
+            this.createConfetti();
+
+            setTimeout(() => {
+                this.resultSection.scrollIntoView({
+                    behavior: 'smooth',
+                    block: 'center'
+                });
+            }, 100);
+        }
+
+        createConfetti() {
+            const colors = ['#FFD700', '#FF6B6B', '#4ECDC4', '#45B7D1', '#96CEB4', '#FFEAA7'];
+
+            for (let i = 0; i < 50; i++) {
+                setTimeout(() => {
+                    const confetti = document.createElement('div');
+                    confetti.style.position = 'fixed';
+                    confetti.style.width = '10px';
+                    confetti.style.height = '10px';
+                    confetti.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+                    confetti.style.left = Math.random() * 100 + '%';
+                    confetti.style.top = '-10px';
+                    confetti.style.borderRadius = '50%';
+                    confetti.style.pointerEvents = 'none';
+                    confetti.style.zIndex = '1000';
+                    confetti.style.animation = `confettiFall ${Math.random() * 3 + 2}s linear forwards`;
+
+                    document.body.appendChild(confetti);
+
+                    setTimeout(() => {
+                        confetti.remove();
+                    }, 5000);
+                }, i * 20);
+            }
+
+            if (!document.getElementById('confettiStyles')) {
+                const style = document.createElement('style');
+                style.id = 'confettiStyles';
+                style.textContent = `
+                        @keyframes confettiFall {
+                            to {
+                                transform: translateY(100vh) rotate(720deg);
+                                opacity: 0;
+                            }
+                        }
+                    `;
+                document.head.appendChild(style);
+            }
+        }
+
+        saveResult(bonus) {
+            const now = new Date().getTime();
+            localStorage.setItem('lastBonus', bonus);
+            localStorage.setItem('lastSpinTime', now.toString());
+            this.loadLastBonus();
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        createParticles();
+        new BonusWheel();
+    });
+</script>
+</body>
+</html>
